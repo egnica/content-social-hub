@@ -57,3 +57,36 @@ test("bulk review makes no schedules; execution skips unreviewed destinations an
   assert.equal((await server.scheduleBulkRow(post, client, [], keys)).destinations[0].status, "skipped");
   assert.equal(writes, 1);
 });
+
+test("saved import skips an elapsed draft and retries an edited draft with a new reviewed time", async () => {
+  const client = { _id: "c", timezone };
+  const account = { id: "a", platform: "facebook", name: "Page" };
+  const expiredAt = "2026-11-25T19:00:00.000Z";
+  const draft = {
+    _id: "m", clientId: "c", revision: 1, defaultReleaseAt: expiredAt, internalTitle: "Saved post",
+    bulkImport: { key: "key", fingerprint: "f", batch: { row: 3, accounts: [account] } },
+  };
+  const version = { _id: "v", clientId: "c", masterContentId: "m", socialConnectionId: "a", platform: "facebook", revision: 1 };
+  const writes = [];
+  const server = await loadWithStubs(new URL("../lib/bulk-schedule.js", import.meta.url), {
+    getPlatformDestinationState: async () => ({ platformVersions: [version] }),
+    getDestinationScheduleState: async () => ({ ...state, masterDefault: { available: true, releaseAt: draft.defaultReleaseAt } }),
+    classifyBulkSchedule: (saved, date, zone) => classifyBulkSchedule(saved, date, zone, now),
+    reviewKey,
+    createDestinationScheduleWithInfrastructure: async input => {
+      writes.push(input);
+      return { _id: "schedule" };
+    },
+  });
+
+  const expired = await server.reviewSavedBulkRow(draft, client);
+  assert.equal(expired.destinations[0].status, "blocked");
+  assert.match(expired.destinations[0].error, /future/);
+  draft.defaultReleaseAt = releaseAt;
+  const upcoming = await server.reviewSavedBulkRow(draft, client);
+  assert.equal(upcoming.destinations[0].status, "ready");
+  assert.equal((await server.scheduleReviewedBulkRow(upcoming, client, new Set([expired.destinations[0].key]))).destinations[0].status, "skipped");
+  assert.equal(writes.length, 0);
+  assert.equal((await server.scheduleReviewedBulkRow(upcoming, client, new Set([upcoming.destinations[0].key]))).destinations[0].status, "scheduled");
+  assert.equal(writes[0].expectedBulk.releaseAt, releaseAt);
+});

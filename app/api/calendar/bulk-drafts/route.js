@@ -1,9 +1,11 @@
 import { apiError } from "@/lib/api";
-import { BULK_DRAFT_BATCH_SIZE } from "@/lib/bulk-draft-logic";
+import {
+  BULK_DRAFT_BATCH_SIZE, bulkDraftFingerprint, bulkImportBatch, bulkImportBatchRow,
+} from "@/lib/bulk-draft-logic";
 import { importBulkDraftRow } from "@/lib/bulk-draft-import";
 import { MAX_BULK_FILE_BYTES, previewBulkFile } from "@/lib/bulk-calendar-preview";
 import { listSocialConnections } from "@/lib/connections";
-import { getClientById } from "@/lib/data";
+import { getClientById, linkImportedBulkContent } from "@/lib/data";
 import { requireApiSession } from "@/lib/session";
 
 export const dynamic = "force-dynamic";
@@ -22,8 +24,10 @@ export async function POST(request) {
   }
   try {
     const form = await request.formData();
-    if (form.get("confirm") !== "create_drafts") {
-      return Response.json({ error: "Explicit draft creation confirmation is required." }, { status: 400 });
+    const confirmation = form.get("confirm");
+    const linkExisting = confirmation === "link_existing";
+    if (!linkExisting && confirmation !== "create_drafts") {
+      return Response.json({ error: "Explicit draft creation or linking confirmation is required." }, { status: 400 });
     }
     const clientId = form.get("clientId");
     const client = await getClientById(clientId);
@@ -36,10 +40,14 @@ export async function POST(request) {
       return Response.json({ error: "Choose a nonempty .csv or .xlsx file up to 2 MB." }, { status: 400 });
     }
     const connections = await listSocialConnections({ clientId: client._id });
-    const preview = await previewBulkFile(Buffer.from(await file.arrayBuffer()), { filename: file.name, client, connections });
+    const bytes = Buffer.from(await file.arrayBuffer());
+    const batch = { ...bulkImportBatch(bytes, file.name), clientId: client._id };
+    const preview = await previewBulkFile(bytes, {
+      filename: file.name, client, connections, allowPastReleases: linkExisting,
+    });
     if (!preview.valid) {
       return Response.json({
-        error: "The workbook or selected accounts changed. Correct every preview error before creating drafts.",
+        error: "The workbook or selected accounts changed. Correct the preview errors before continuing.",
         preview,
       }, { status: 422 });
     }
@@ -54,18 +62,26 @@ export async function POST(request) {
     const results = [];
     for (const post of preview.posts.slice(offset, end)) {
       try {
-        results.push(await importBulkDraftRow(post, client._id, connections));
+        if (linkExisting) {
+          const contentId = await linkImportedBulkContent(
+            client._id, post.post_key, bulkDraftFingerprint(client._id, post), bulkImportBatchRow(batch, post),
+          );
+          if (!contentId) throw new TypeError("No matching ungrouped draft was found for this row.");
+          results.push({ row: post.row, post_key: post.post_key, title: post.title, status: "linked", contentId });
+        } else {
+          results.push(await importBulkDraftRow(post, client._id, connections, batch));
+        }
       } catch (error) {
         results.push({
           row: post.row, post_key: post.post_key, title: post.title, status: "error",
           error: error instanceof TypeError ?
-            error.message : "This draft could not be created. Retry after checking the source and account.",
+            error.message : "This row could not be saved. Retry after checking the source and account.",
         });
       }
     }
     return Response.json({
       results, nextOffset: end, complete: end === preview.posts.length,
-      total: preview.posts.length,
+      total: preview.posts.length, batchId: batch.id,
     }, { headers: { "Cache-Control": "no-store" } });
   } catch (error) {
     if (error instanceof TypeError) return Response.json({ error: error.message }, { status: 400 });

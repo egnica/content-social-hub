@@ -99,3 +99,18 @@ test("optional CSV sample is intentionally incomplete and never silently becomes
   assert.equal(result.posts.length, 1);
   assert.match(result.posts[0].errors.join(" "), /YYYY-MM-DD|text date/);
 });
+
+test("schedule review retains expired releases without weakening draft import validation", () => {
+  const rows = csvRows();
+  rows.push(exampleRow, ["next", "Next post", "Still upcoming", "", "", "2026-11-27", "10:00", "X", "", ""]);
+  const file = bytes(rows);
+  const options = { ...context, now: new Date("2026-11-26T16:01:00.000Z") };
+  assert.equal(previewBulkCsv(file, options).valid, false);
+
+  const reviewed = previewBulkCsv(file, { ...options, allowPastReleases: true });
+  assert.equal(reviewed.valid, true);
+  assert.equal(reviewed.posts[0].releaseTimePassed, true);
+  assert.equal(reviewed.posts[0].releaseAt, "2026-11-26T16:00:00.000Z");
+  assert.equal(reviewed.posts[1].releaseAt, "2026-11-27T16:00:00.000Z");
+  assert.equal(reviewed.posts[1].releaseTimePassed, undefined);
+});

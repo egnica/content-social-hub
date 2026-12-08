@@ -29,7 +29,9 @@ export async function POST(request) {
       throw new TypeError("Choose a nonempty .csv or .xlsx file up to 2 MB.");
     }
     const connections = await listSocialConnections({ clientId: client._id });
-    const preview = await previewBulkFile(Buffer.from(await file.arrayBuffer()), { filename: file.name, client, connections });
+    const preview = await previewBulkFile(Buffer.from(await file.arrayBuffer()), {
+      filename: file.name, client, connections, allowPastReleases: true,
+    });
     if (!preview.valid) return Response.json({ error: "The source file is no longer valid. Review the corrected file first.", preview }, { status: 422 });
     const rawOffset = form.get("offset");
     const offset = Number(rawOffset);

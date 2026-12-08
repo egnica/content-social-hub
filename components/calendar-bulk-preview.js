@@ -11,11 +11,13 @@ export default function CalendarBulkPreview({ client, accounts, draftImportEnabl
   const [creating, setCreating] = useState(false);
   const [draftResults, setDraftResults] = useState([]);
   const [draftError, setDraftError] = useState("");
+  const [batchId, setBatchId] = useState("");
 
   const [reviewRows, setReviewRows] = useState([]);
   const [scheduleRows, setScheduleRows] = useState([]);
   const [scheduleBusy, setScheduleBusy] = useState(false);
   const [scheduleError, setScheduleError] = useState("");
+  const hasPassedReleases = preview?.posts.some(post => post.releaseTimePassed);
   const readyKeys = reviewRows.flatMap(row => row.destinations.filter(d => d.status === "ready").map(d => d.key));
   function clearScheduleReview() {
     setReviewRows([]); setScheduleRows([]); setScheduleError("");
@@ -64,6 +66,7 @@ export default function CalendarBulkPreview({ client, accounts, draftImportEnabl
     setPreview(null);
     setDraftResults([]);
     setDraftError("");
+    setBatchId("");
     setError("");
     if (!file) return setError("Choose a .csv or .xlsx file.");
     const form = new FormData();
@@ -82,21 +85,25 @@ export default function CalendarBulkPreview({ client, accounts, draftImportEnabl
     }
   }
 
-  async function createDrafts() {
-    if (!client || !file || !preview?.valid || !draftImportEnabled) return;
-    if (!window.confirm("Create " + preview.posts.length + " Master Content drafts for " +
-      client.name + "? This creates drafts only. Nothing will be scheduled or published.")) return;
+  async function saveDraftBatch(linkExisting) {
+    if (!client || !file || !preview?.valid || !draftImportEnabled || creating || scheduleBusy || loading) return;
+    if (!linkExisting && hasPassedReleases) return;
+    const prompt = linkExisting
+      ? `Group matching saved drafts for ${client.name} in Bulk Imports?`
+      : `Create ${preview.posts.length} Master Content drafts for ${client.name}?`;
+    if (!window.confirm(prompt)) return;
     clearScheduleReview();
     setCreating(true);
     setDraftError("");
     setDraftResults([]);
+    setBatchId("");
     let offset = 0;
     try {
       while (offset < preview.posts.length) {
         const form = new FormData();
         form.set("clientId", client.id);
         form.set("file", file);
-        form.set("confirm", "create_drafts");
+        form.set("confirm", linkExisting ? "link_existing" : "create_drafts");
         form.set("offset", String(offset));
         const response = await fetch("/api/calendar/bulk-drafts", {
           method: "POST", body: form,
@@ -107,11 +114,11 @@ export default function CalendarBulkPreview({ client, accounts, draftImportEnabl
           throw new Error("The draft import did not advance. Check created drafts before retrying.");
         }
         setDraftResults((current) => [...current, ...data.results]);
+        if (data.results.some(result => ["created", "linked"].includes(result.status))) setBatchId(data.batchId);
         offset = data.nextOffset;
       }
     } catch (caught) {
-      setDraftError((caught.message || "Draft creation was interrupted.") +
-        " Retry with the same workbook and post_key values; completed rows are not duplicated.");
+      setDraftError((caught.message || "Saving was interrupted.") + " Retry with the same workbook.");
     } finally {
       setCreating(false);
     }
@@ -135,7 +142,7 @@ export default function CalendarBulkPreview({ client, accounts, draftImportEnabl
           {accounts.length ? <p>Template account columns: {accounts.map((account) => `${account.platform} · ${account.name}`).join(", ")}.</p> : <p>No connected accounts are saved for this client.</p>}
           <form onSubmit={submit} className={styles.bulkPreviewForm}>
             <label htmlFor="bulk-workbook">Bulk posts (.csv or .xlsx, up to 2 MB)</label>
-            <input id="bulk-workbook" type="file" accept=".csv,.xlsx" onChange={(event) => { setFile(event.target.files?.[0] || null); setPreview(null); setError(""); setDraftResults([]); setDraftError(""); clearScheduleReview(); }} disabled={creating || scheduleBusy || loading} />
+            <input id="bulk-workbook" type="file" accept=".csv,.xlsx" onChange={(event) => { setFile(event.target.files?.[0] || null); setPreview(null); setError(""); setDraftResults([]); setDraftError(""); setBatchId(""); clearScheduleReview(); }} disabled={creating || scheduleBusy || loading} />
             <button type="submit" disabled={loading || creating || scheduleBusy || !accounts.length}>{loading ? "Checking…" : "Preview rows"}</button>
           </form>
           {error && <p className={styles.errorNotice} role="alert">{error}</p>}
@@ -143,7 +150,10 @@ export default function CalendarBulkPreview({ client, accounts, draftImportEnabl
       )}
       {preview && (
         <div aria-live="polite">
-          <p className={preview.valid ? styles.successNotice : styles.errorNotice}>{preview.valid ? "All rows passed preview checks. Nothing has been saved yet." : "Some rows need correction. Nothing was saved."}</p>
+          <p className={preview.valid ? styles.successNotice : styles.errorNotice}>
+            {!preview.valid ? "Some rows need correction." : hasPassedReleases ?
+              "The file is ready for schedule review. Some release times have passed." : "All rows passed preview checks."}
+          </p>
           {preview.errors.map((message, index) => <p className={styles.errorNotice} key={index}>{message}</p>)}
           {preview.posts.map((post) => <article className={styles.bulkPostCard} key={post.row}>
             <h3>Row {post.row}: {post.title || post.post_key || "Untitled"}</h3>
@@ -152,6 +162,7 @@ export default function CalendarBulkPreview({ client, accounts, draftImportEnabl
             {post.link_url && <p><strong>Link:</strong> {post.link_url}</p>}
             {post.media_url && <p><strong>Media URL:</strong> {post.media_url}</p>}
             <p><strong>Release:</strong> {post.local_date || "date?"} {post.local_time || "time?"} {preview.client.timezone}</p>
+            {post.releaseTimePassed && <p className={styles.errorNotice}>The release time passed. Open the saved draft to choose a new time.</p>}
             {post.errors.map((message, index) => <p className={styles.errorNotice} key={index}>{message}</p>)}
             <h4>Selected accounts</h4>
             {post.destinations.length ? <ul>{post.destinations.map((destination) => <li key={destination.account.id}>
@@ -160,17 +171,24 @@ export default function CalendarBulkPreview({ client, accounts, draftImportEnabl
             </li>)}</ul> : <p>No accounts selected for this post.</p>}
           </article>)}
           {preview.valid && <div>
-            <p><strong>Next:</strong> Review the rows above, then confirm creation of drafts. Scheduling remains a separate step.</p>
-            {!draftImportEnabled && <p className={styles.errorNotice}>Draft creation is staged but not enabled. The existing automated-test failures must be resolved and the full checks passed first.</p>}
-            <button type="button" className={styles.button} disabled={!draftImportEnabled || creating || loading || scheduleBusy} onClick={createDrafts}>
-              {creating ? "Creating drafts…" : "Confirm Create Drafts"}
-            </button>
+            <p>Create drafts for a new upload, or group matching drafts from an earlier import.</p>
+            <div className={styles.topbarActions}>
+              <button type="button" className={styles.button}
+                disabled={!draftImportEnabled || creating || loading || scheduleBusy || hasPassedReleases}
+                onClick={() => saveDraftBatch(false)}>Confirm Create Drafts</button>
+              <button type="button" className={styles.buttonSecondary}
+                disabled={!draftImportEnabled || creating || loading || scheduleBusy}
+                onClick={() => saveDraftBatch(true)}>Group Existing Drafts</button>
+            </div>
+            {creating && <p role="status">Saving drafts…</p>}
+            {!draftImportEnabled && <p>Bulk draft creation and grouping are disabled.</p>}
           </div>}
           {draftResults.length > 0 && <div aria-live="polite">
             <h3>Draft import results ({draftResults.length}/{preview.posts.length})</h3>
+            {batchId && <a className={styles.bulkTemplateLink} href={`/content/bulk-imports?client=${client.id}&batch=${batchId}`}>Open Bulk Import</a>}
             <ul>{draftResults.map((result) => <li key={result.post_key}>
               <strong>Row {result.row}: {result.title}</strong> · {result.status === "created" ? "Created" :
-                result.status === "existing" ? "Already created, verified" : "Needs attention"}
+                result.status === "existing" ? "Already created, verified" : result.status === "linked" ? "Grouped" : "Needs attention"}
               {result.contentId && <> · <a href={"/content/" + result.contentId}>Open draft</a></>}
               {result.error && <p className={styles.errorNotice}>{result.error}</p>}
               {result.warning && <p>{result.warning}</p>}

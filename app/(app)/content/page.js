@@ -24,9 +24,14 @@ export default async function ContentPage({ searchParams }) {
         title="Content"
         description="Find saved content, continue editing, or create a new post."
         actions={
-          <Link className={styles.button} href={clientId ? `/content/new?client=${clientId}` : "/content/new"}>
-            + Create Content
-          </Link>
+          <>
+            <Link className={styles.buttonSecondary} href={clientId ? `/content/bulk-imports?client=${clientId}` : "/content/bulk-imports"}>
+              Bulk Imports
+            </Link>
+            <Link className={styles.button} href={clientId ? `/content/new?client=${clientId}` : "/content/new"}>
+              + Create Content
+            </Link>
+          </>
         }
       />
 

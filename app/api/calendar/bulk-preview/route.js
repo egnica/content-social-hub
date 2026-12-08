@@ -58,7 +58,9 @@ export async function POST(request) {
       return Response.json({ error: "Choose a nonempty .csv or .xlsx file up to 2 MB." }, { status: 400 });
     }
     const connections = await listSocialConnections({ clientId: client._id });
-    const preview = await previewBulkFile(Buffer.from(await file.arrayBuffer()), { filename: file.name, client, connections });
+    const preview = await previewBulkFile(Buffer.from(await file.arrayBuffer()), {
+      filename: file.name, client, connections, allowPastReleases: true,
+    });
     return Response.json({ preview });
   } catch (error) {
     if (error instanceof TypeError) return Response.json({ error: error.message }, { status: 400 });
