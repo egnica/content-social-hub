@@ -1,3 +1,4 @@
+import Image from "next/image";
 import { redirect } from "next/navigation";
 import LoginForm from "@/components/login-form";
 import styles from "@/components/ui.module.css";
@@ -13,7 +14,14 @@ export default async function LoginPage() {
   return (
     <main className={styles.loginPage}>
       <section className={styles.loginCard}>
-        <div className={styles.brandMark}>CS</div>
+        <Image
+          className={styles.loginLogo}
+          src="/content-social-hub.svg"
+          alt=""
+          width={120}
+          height={120}
+          unoptimized
+        />
         <h1>Content Social Hub</h1>
         <p>Sign in to manage clients, source content, and private media.</p>
         <LoginForm />

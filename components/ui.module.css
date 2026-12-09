@@ -828,13 +828,22 @@
   box-shadow: var(--shadow);
 }
 
+.loginLogo {
+  display: block;
+  margin: 0 auto;
+  width: 120px;
+  height: 120px;
+}
+
 .loginCard h1 {
+  text-align: center;
   margin-top: 18px;
   font-size: 30px;
   letter-spacing: -0.04em;
 }
 
 .loginCard > p {
+  text-align: center;
   margin: 10px 0 24px;
   color: var(--muted);
   font-size: 14px;

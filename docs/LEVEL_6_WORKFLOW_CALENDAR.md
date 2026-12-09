@@ -188,3 +188,8 @@ After L6-01 is supported by evidence, mark only L6-02 READY. Its write path must
 - Calendar now retains elapsed rows when previewing or reviewing schedules so the existing scheduler can skip them individually. New draft import still requires future times. Confirmation rechecks each destination and preserves recognized schedules on retries. The new production UI/API remain behind the existing confirmation and scheduling controls.
 - Local checks passed on Node 24. All 418 tests passed with environment proxying disabled for the local HTTP test fixtures, lint reported the three existing LinkedIn image warnings, and the production build passed. A local production smoke test confirmed that the viewer and API require sign-in. No authenticated production grouping or scheduling was performed with this revision.
 - Nicholas authorized committing and pushing this revision to `main` on December 8. L6-03 remains READY pending deployment verification, signed-in testing, and owner acceptance. L6-04 remains WAITING.
+
+### December 9, 2026 — Owner-approved login branding
+
+- **Scope:** Replace the login-only CS placeholder with Nicholas's selected transparent thin-line SVG; center the logo, title, and existing description. Preserve the owner password form, session handling, and all other application workflows. Files: `public/content-social-hub.svg`, `app/login/page.js`, `components/ui.module.css`, this log.
+- **Verification:** Source review confirmed the original login form and authentication calls remain intact. Full CI and deployed visual verification not yet observed. No publishing, schedule, provider configuration, or database changes. L6-03 remains READY pending live verification and the Facebook public-visibility investigation; L6-04 remains WAITING.
