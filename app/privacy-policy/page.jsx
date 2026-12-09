@@ -130,7 +130,7 @@ export default function PrivacyPolicy() {
           Privacy and data requests:{" "}
           <a href="mailto:nick@nicholasegner.com">nick@nicholasegner.com</a>.
         </p>
-        <p><Link href="/terms-of-service">Terms of Service</Link></p>
+        <p><Link href="/terms-of-service">Terms of Service</Link>{" · "}<Link href="/data-deletion">Data Deletion Instructions</Link></p>
       </article>
     </main>
   );

@@ -90,7 +90,7 @@ export default function TermsOfService() {
           Minneapolis, Minnesota, USA, at{" "}
           <a href="mailto:nick@nicholasegner.com">nick@nicholasegner.com</a>.
         </p>
-        <p><Link href="/privacy-policy">Privacy Policy</Link></p>
+        <p><Link href="/privacy-policy">Privacy Policy</Link>{" · "}<Link href="/data-deletion">Data Deletion Instructions</Link></p>
       </article>
     </main>
   );
