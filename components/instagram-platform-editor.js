@@ -4,6 +4,8 @@
 
 import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
+import InstagramImageCrop from "@/components/instagram-image-crop";
+import { canCropInstagramImage, replaceInstagramCropSelection } from "@/lib/instagram-crop-logic";
 import InstagramPublishControls from "@/components/instagram-publish-controls";
 import DestinationScheduleControls from "@/components/facebook-schedule-controls";
 import { useUnsavedChanges } from "@/components/unsaved-changes";
@@ -78,8 +80,9 @@ function PreviewMedia({ asset, label = "" }) {
         style={{
           display: "block",
           width: "100%",
-          maxHeight: 440,
-          objectFit: "cover",
+          maxHeight: asset.instagramCrop ? undefined : 440,
+          height: "auto",
+          objectFit: asset.instagramCrop ? "contain" : "cover",
         }}
       />
       {label ? (
@@ -109,9 +112,9 @@ function InstagramPreview({
   mediaMode,
   published = false,
 }) {
-  const selectedMedia = media.filter((asset) =>
-    form.mediaIds.includes(stringId(asset._id)),
-  );
+  const selectedMedia = form.mediaIds.map((id) =>
+    media.find((asset) => stringId(asset._id) === id),
+  ).filter(Boolean);
   const primary =
     selectedMedia.find(
       (asset) => stringId(asset._id) === stringId(form.primaryMediaId),
@@ -262,7 +265,21 @@ export function InstagramVersionEditor({
   useUnsavedChanges(dirty);
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
-  const media = useMemo(() => masterContent.media || [], [masterContent.media]);
+  const [cropMedia, setCropMedia] = useState(() => initialVersion.instagramCropMedia || []);
+  const [cropSelection, setCropSelection] = useState(null);
+  const [cropping, setCropping] = useState(false);
+  const media = useMemo(() => [
+    ...(masterContent.media || []),
+    ...cropMedia.filter((asset) => form.mediaIds.includes(stringId(asset._id))),
+  ], [masterContent.media, cropMedia, form.mediaIds]);
+  const editorBusy = saving || cropping;
+  const editLocked = published || ["processing", "submitting", "uploading", "unknown"].includes(version.lastPublishStatus);
+  function cropSource(asset) {
+    const sourceId = asset.instagramCrop?.sourceMediaId;
+    return sourceId
+      ? (masterContent.media || []).find((item) => stringId(item._id) === stringId(sourceId))
+      : asset;
+  }
   const masterChanged = isInstagramVersionOutOfSync(
     version,
     masterContent.revision,
@@ -301,6 +318,7 @@ export function InstagramVersionEditor({
   }
 
   function toggleMedia(mediaId, checked) {
+    setCropSelection(null);
     setForm((current) => {
       const nextMediaIds = checked
         ? [...new Set([...current.mediaIds, mediaId])]
@@ -318,6 +336,34 @@ export function InstagramVersionEditor({
     setDirty(true);
     setMessage("");
     setError("");
+  }
+
+  async function applyCrop(input) {
+    if (!cropSelection) return;
+    const source = cropSource(cropSelection);
+    if (!source) return;
+    setCropping(true);
+    setError("");
+    setMessage("");
+    try {
+      const response = await fetch(`/api/platform-versions/${version._id}/instagram-crop`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ...input, mediaId: stringId(source._id) }),
+      });
+      const result = await response.json();
+      if (!response.ok || !result.media?._id) throw new Error(result.error || "Unable to crop the photo.");
+      const nextForm = replaceInstagramCropSelection(form, stringId(cropSelection._id), stringId(result.media._id));
+      setCropMedia((current) => [...current.filter((asset) => stringId(asset._id) !== stringId(result.media._id)), result.media]);
+      setForm(nextForm);
+      setDirty(true);
+      setCropSelection(null);
+      setMessage("Cropped photo ready. Save Instagram Version to use it.");
+    } catch (requestError) {
+      setError(requestError.message);
+    } finally {
+      setCropping(false);
+    }
   }
 
   async function requestUpdate(payload) {
@@ -393,7 +439,7 @@ export function InstagramVersionEditor({
   const postDetails = (
     <details className={styles.editorContentDetails} open={!published}>
       <summary>{published ? "Post details" : "Post text and media"}</summary>
-      <fieldset className={styles.editorFieldset} disabled={published}>
+      <fieldset className={styles.editorFieldset} disabled={editLocked || editorBusy}>
         <div className={styles.fieldGrid}>
           <label className={styles.fieldFull}>
             <span className={styles.label}>Instagram caption</span>
@@ -438,6 +484,7 @@ export function InstagramVersionEditor({
                       <strong>{asset.originalName}</strong>
                       <span>
                         {asset.contentType || "Media"}
+                        {asset.instagramCrop ? " · Instagram crop" : ""}
                         {!compatible ? " · not Instagram compatible" : ""}
                       </span>
                     </span>
@@ -451,6 +498,29 @@ export function InstagramVersionEditor({
               remains incompatible until an image or video is added.
             </div>
           )}
+
+          {!editLocked && selectedMedia.some((asset) => canCropInstagramImage(cropSource(asset))) ? (
+            <div className={styles.mediaChoiceSection}>
+              <p className={styles.fieldHint}>For tall phone photos, crop to 4:5 to fit Instagram’s publishing requirements.</p>
+              {selectedMedia.filter((asset) => canCropInstagramImage(cropSource(asset))).map((asset) => (
+                <div key={asset._id} className={styles.mediaOrder}>
+                  <span className={styles.fieldHint}>{asset.originalName}</span>
+                  <button type="button" className={styles.buttonSecondary} disabled={editorBusy}
+                    onClick={() => { setCropSelection(asset); setError(""); setMessage(""); }}>
+                    {asset.instagramCrop ? "Adjust crop" : "Crop photo"}
+                  </button>
+                </div>
+              ))}
+              {cropSelection && cropSource(cropSelection) && form.mediaIds.includes(stringId(cropSelection._id)) ? (
+                <InstagramImageCrop key={cropSelection._id}
+                  asset={cropSource(cropSelection)}
+                  existingCrop={cropSelection.instagramCrop}
+                  busy={cropping}
+                  onApply={applyCrop}
+                  onCancel={() => setCropSelection(null)} />
+              ) : null}
+            </div>
+          ) : null}
 
           <div className={styles.notice} style={{ marginTop: 12 }}>
             <strong>Detected Instagram format:</strong>{" "}
@@ -556,7 +626,7 @@ export function InstagramVersionEditor({
             className={styles.buttonSecondary}
             type="button"
             onClick={resetFromMaster}
-            disabled={saving}
+            disabled={editorBusy || Boolean(cropSelection)}
           >
             {masterChanged
               ? "Update from shared content"
@@ -566,7 +636,7 @@ export function InstagramVersionEditor({
             className={styles.button}
             type="button"
             onClick={saveVersion}
-            disabled={saving || !dirty}
+            disabled={editorBusy || Boolean(cropSelection) || !dirty}
           >
             {saving ? "Saving" : dirty ? "Save Instagram Version" : "Saved"}
           </button>
@@ -667,7 +737,7 @@ export function InstagramVersionEditor({
             destination={destination}
             masterContent={masterContent}
             dirty={dirty}
-            busy={saving}
+            busy={editorBusy || Boolean(cropSelection)}
           />
         }
         publish={
@@ -680,7 +750,7 @@ export function InstagramVersionEditor({
             form={form}
             media={media}
             dirty={dirty}
-            busy={saving}
+            busy={editorBusy || Boolean(cropSelection)}
             onPublished={handlePublished}
           />
         }

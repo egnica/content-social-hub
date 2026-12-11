@@ -1,3 +1,4 @@
+import { isInstagramCropAvailable } from "../lib/instagram-crop-logic.js";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { fakeCollection } from "./helpers/fake-mongo.js";
@@ -88,6 +89,7 @@ test("all three Instagram publishers reload the renewed credential before provid
     let credential;
     const context = { connection: structuredClone(connection), connections, version, master, selectedMediaIds: version.mediaIds, orderedMedia: [asset], media: fakeCollection([asset]), platformVersions: versions, publishAttempts: attempts };
     const stubs = {
+      isInstagramCropAvailable,
       refreshSocialConnectionHealth: async () => {
         connections.documents[0].tokenEncrypted = "new-encrypted";
         return { healthStatus: "healthy", capabilities: { canPublish: true } };

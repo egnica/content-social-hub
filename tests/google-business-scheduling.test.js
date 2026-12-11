@@ -1,3 +1,4 @@
+import { isInstagramCropAvailable } from "../lib/instagram-crop-logic.js";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { fakeCollection } from "./helpers/fake-mongo.js";
@@ -62,6 +63,7 @@ async function fixture({ image = false, providerAccountId = "locations/456",
     getDb: async () => ({ collection: name => collections[name] }),
     toObjectId: value => value,
     serializeDocument: value => structuredClone(value),
+    isInstagramCropAvailable,
     evaluateScheduleState, formatUtcDateTimeForZone, isScheduleMutable,
     resolveScheduleRelease, validateGoogleBusinessPublish, googleBusinessParent,
   });
