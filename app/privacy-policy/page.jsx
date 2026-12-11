@@ -16,7 +16,7 @@ export default function PrivacyPolicy() {
         <header>
           <Link href="/" className={styles.home}>Content Social Hub</Link>
           <h1>Privacy Policy</h1>
-          <p className={styles.date}>Last updated: October 13, 2026</p>
+          <p className={styles.date}>Last updated: December 11, 2026</p>
         </header>
         <p>
           Content Social Hub is a multi-client tool operated by Nicholas Egner
@@ -96,6 +96,42 @@ export default function PrivacyPolicy() {
           and privacy practices. Information may also be disclosed where
           legally required or necessary to address security concerns.
           Personal information is not sold.
+        </p>
+
+        <h2>Government and Public Authority Data Requests</h2>
+        <p>
+          Content Social Hub maintains the following procedures when responding
+          to requests from government agencies, law enforcement, or other
+          public authorities for personal information, including data received
+          from Meta.
+        </p>
+        <ul>
+          <li>
+            <strong>Legal review:</strong> All requests must be reviewed for
+            legal validity, jurisdiction, and scope before information is
+            disclosed. Qualified legal counsel will be consulted when necessary.
+          </li>
+          <li>
+            <strong>Challenging unlawful requests:</strong> Requests considered
+            unlawful, invalid, or excessively broad will be challenged or
+            declined where legally permitted.
+          </li>
+          <li>
+            <strong>Data minimization:</strong> Any legally required disclosure
+            will be limited to the minimum information necessary to satisfy
+            the lawful request.
+          </li>
+          <li>
+            <strong>Documentation:</strong> Requests, legal assessments,
+            decisions, responses, disclosed information, and involved parties
+            will be documented and securely retained, subject to applicable
+            legal requirements.
+          </li>
+        </ul>
+        <p>
+          These procedures apply to all personal information processed by
+          Content Social Hub, including information obtained through
+          authorized social media integrations.
         </p>
 
         <h2>Security and retention</h2>
